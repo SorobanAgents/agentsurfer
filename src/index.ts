@@ -9,3 +9,4 @@ export * from "./types/index.js";
 export * from "./engine/dom-perception.js";
 export * from "./engine/paywall-surfer.js";
 export * from "./engine/surfer-core.js";
+export * from "./soroban-adapter.js";

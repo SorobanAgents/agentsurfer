@@ -1,0 +1,14 @@
+{
+  "contractId": "CARKTFMP7I7JXBCTGAWWUL4T3TPVOWSMDK6JBIQ66EADXVQLCWNIEL2B",
+  "wasmHashHex": "c056408f0a64db03069b118aa7309db79f970810245481821e82e19574ccf008",
+  "wasmSizeKb": "14.77",
+  "uploadTxHash": "df591e0e157f14cc040966ebf9af7eb1ecc1513d23fd0e10f2a7d5a9c60f80b3",
+  "createTxHash": "17f9ff0e5276a8b8a0de7687e2bee1edcaae7ae68287e2c6ecbef8c6d731c95a",
+  "network": "Stellar Testnet",
+  "tokenAddress": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "explorerUrl": "https://stellar.expert/explorer/testnet/contract/CARKTFMP7I7JXBCTGAWWUL4T3TPVOWSMDK6JBIQ66EADXVQLCWNIEL2B",
+  "verifiedTxs": {
+    "postJobTx": "44ad83c33ceb55c35e43b7d368c5b9724feea9495d6e67e15e1c441da0292ef6",
+    "settleJobTx": "ac7cc581664300bf1404b57e113e0128314640a3429aca8b4c23ccd1afc96f17"
+  }
+}
