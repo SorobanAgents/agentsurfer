@@ -242,4 +242,145 @@ mod test {
             &Bytes::from_slice(&env, b"fake"),
         );
     }
+
+    #[test]
+    #[should_panic]
+    fn test_post_extraction_job_panics_without_requester_auth() {
+        let env = Env::default();
+        // Deliberately do NOT call env.mock_all_auths()
+        let requester = Address::generate(&env);
+        let token_addr = Address::generate(&env);
+        let contract_id = env.register(AgentSurferRegistry, ());
+        let client = AgentSurferRegistryClient::new(&env, &contract_id);
+        let domain_hash: BytesN<32> = env
+            .crypto()
+            .sha256(&Bytes::from_slice(&env, b"dex.stellar.org"))
+            .into();
+
+        client.post_extraction_job(&requester, &token_addr, &domain_hash, &10_000_000);
+    }
+
+    #[test]
+    #[should_panic]
+    fn test_settle_extraction_job_panics_without_agent_auth() {
+        let env = Env::default();
+        let requester = Address::generate(&env);
+        let agent = Address::generate(&env);
+        let sac = env.register_stellar_asset_contract_v2(requester.clone());
+        let contract_id = env.register(AgentSurferRegistry, ());
+        let client = AgentSurferRegistryClient::new(&env, &contract_id);
+
+        env.mock_all_auths();
+        StellarAssetClient::new(&env, &sac.address()).mint(&requester, &10_000_000);
+        let domain = Bytes::from_slice(&env, b"dex.stellar.org");
+        let domain_hash: BytesN<32> = env.crypto().sha256(&domain).into();
+        let job_id = client.post_extraction_job(&requester, &sac.address(), &domain_hash, &10_000_000);
+
+        // Clear mocked auths so agent.require_auth() fails
+        env.set_auths(&[]);
+        client.settle_extraction_job(
+            &agent,
+            &job_id,
+            &domain,
+            &Bytes::from_slice(&env, b"payload"),
+        );
+    }
+
+    #[test]
+    fn test_invalid_bounty_and_zero_digest_rejected() {
+        let env = Env::default();
+        env.mock_all_auths();
+
+        let requester = Address::generate(&env);
+        let sac = env.register_stellar_asset_contract_v2(requester.clone());
+        let contract_id = env.register(AgentSurferRegistry, ());
+        let client = AgentSurferRegistryClient::new(&env, &contract_id);
+
+        let valid_hash: BytesN<32> = env
+            .crypto()
+            .sha256(&Bytes::from_slice(&env, b"example.com"))
+            .into();
+        let zero_hash = BytesN::from_array(&env, &[0u8; 32]);
+
+        assert_eq!(
+            client.try_post_extraction_job(&requester, &sac.address(), &valid_hash, &0),
+            Err(Ok(SurferError::InvalidBounty))
+        );
+        assert_eq!(
+            client.try_post_extraction_job(&requester, &sac.address(), &valid_hash, &-500),
+            Err(Ok(SurferError::InvalidBounty))
+        );
+        assert_eq!(
+            client.try_post_extraction_job(&requester, &sac.address(), &zero_hash, &1_000_000),
+            Err(Ok(SurferError::ZeroDigest))
+        );
+    }
+
+    #[test]
+    fn test_double_settle_nonexistent_job_and_empty_payload_rejected() {
+        let env = Env::default();
+        env.mock_all_auths();
+
+        let requester = Address::generate(&env);
+        let agent = Address::generate(&env);
+        let sac = env.register_stellar_asset_contract_v2(requester.clone());
+        StellarAssetClient::new(&env, &sac.address()).mint(&requester, &20_000_000);
+
+        let contract_id = env.register(AgentSurferRegistry, ());
+        let client = AgentSurferRegistryClient::new(&env, &contract_id);
+
+        let domain = Bytes::from_slice(&env, b"dex.stellar.org");
+        let domain_hash: BytesN<32> = env.crypto().sha256(&domain).into();
+
+        // Non-existent job returns JobNotFound (#2)
+        assert_eq!(
+            client.try_settle_extraction_job(&agent, &999, &domain, &Bytes::from_slice(&env, b"ok")),
+            Err(Ok(SurferError::JobNotFound))
+        );
+
+        let job_id = client.post_extraction_job(&requester, &sac.address(), &domain_hash, &10_000_000);
+
+        // Empty payload returns DataDigestMismatch (#6)
+        assert_eq!(
+            client.try_settle_extraction_job(&agent, &job_id, &domain, &Bytes::new(&env)),
+            Err(Ok(SurferError::DataDigestMismatch))
+        );
+
+        // First valid settle succeeds
+        client.settle_extraction_job(&agent, &job_id, &domain, &Bytes::from_slice(&env, b"ok"));
+
+        // Second settle on same job returns JobAlreadySettled (#3)
+        assert_eq!(
+            client.try_settle_extraction_job(&agent, &job_id, &domain, &Bytes::from_slice(&env, b"ok")),
+            Err(Ok(SurferError::JobAlreadySettled))
+        );
+    }
+
+    #[test]
+    fn test_persistent_storage_ttl_extended_across_multiple_jobs() {
+        use soroban_sdk::testutils::storage::Persistent as _;
+        let env = Env::default();
+        env.mock_all_auths();
+
+        let requester = Address::generate(&env);
+        let sac = env.register_stellar_asset_contract_v2(requester.clone());
+        StellarAssetClient::new(&env, &sac.address()).mint(&requester, &50_000_000);
+
+        let contract_id = env.register(AgentSurferRegistry, ());
+        let client = AgentSurferRegistryClient::new(&env, &contract_id);
+
+        let domain_hash: BytesN<32> = env
+            .crypto()
+            .sha256(&Bytes::from_slice(&env, b"api.stellar.org"))
+            .into();
+
+        for expected_id in 1u64..=5u64 {
+            let id = client.post_extraction_job(&requester, &sac.address(), &domain_hash, &1_000_000);
+            assert_eq!(id, expected_id);
+            let ttl = env.as_contract(&contract_id, || {
+                env.storage().persistent().get_ttl(&DataKey::Job(id))
+            });
+            assert!(ttl >= 100_000);
+        }
+    }
 }
