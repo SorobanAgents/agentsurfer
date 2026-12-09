@@ -222,6 +222,31 @@
     </section>
 
     <!-- Tab 2: Comparison -->
+
+      <div class="card" id="dom-explorer-card" style="margin-top:20px;background:#0e1626;border:1px solid #2a3756;border-radius:16px;padding:20px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+          <div style="font-size:16px;font-weight:700;color:#fff;">🌳 Visual DOM Tree & Extracted Table Inspector</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input id="table-search-input" type="text" placeholder="Filter rows..." oninput="renderExtractedTable()" style="background:#070b13;border:1px solid #2a3756;color:#fff;padding:6px 10px;border-radius:8px;font-size:13px;" />
+            <button class="btn" onclick="copyExtractedData('json')">📋 Copy JSON</button>
+            <button class="btn" onclick="copyExtractedData('tsv')">📄 Copy TSV</button>
+          </div>
+        </div>
+        <pre id="dom-tree-view" style="background:#070b13;border:1px solid #1e293b;border-radius:12px;padding:12px;color:#00d4b2;font-size:12px;overflow-x:auto;margin-bottom:14px;">&lt;html&gt; -&gt; &lt;main&gt; -&gt; &lt;table data-agent="financial-intel"&gt; (4 rows x 3 cols)</pre>
+        <div style="overflow-x:auto;">
+          <table id="extracted-table" style="width:100%;border-collapse:collapse;font-size:13px;">
+            <thead>
+              <tr style="border-bottom:1px solid #2a3756;text-align:left;color:#94a3b8;">
+                <th style="padding:8px;cursor:pointer;" onclick="sortExtractedTable(0)">Asset ⇅</th>
+                <th style="padding:8px;cursor:pointer;" onclick="sortExtractedTable(1)">Price (USD) ⇅</th>
+                <th style="padding:8px;cursor:pointer;" onclick="sortExtractedTable(2)">24h Spread ⇅</th>
+              </tr>
+            </thead>
+            <tbody id="extracted-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+
     <section id="tab-comparison" class="tab-content">
       <div class="card">
         <div class="card-title">📊 Why Zero-API Autonomous Surfing Dominates Web2 APIs</div>
@@ -357,6 +382,54 @@
         }, idx * 150);
       });
     }
+
+    let extractedHeaders = ['Asset', 'Price (USD)', '24h Spread'];
+    let extractedRows = [
+      ['XLM/USDC', '0.1225', '+0.0936%'],
+      ['BTC/USDC', '94210.50', '+1.42%'],
+      ['ETH/USDC', '3412.80', '+0.81%'],
+      ['SOL/USDC', '218.40', '+2.15%']
+    ];
+    let sortCol = 0;
+    let sortAsc = true;
+
+    function renderExtractedTable() {
+      const q = (document.getElementById('table-search-input')?.value || '').trim().toLowerCase();
+      const tbody = document.getElementById('extracted-table-body');
+      if (!tbody) return;
+      const filtered = extractedRows.filter(r => !q || r.some(c => c.toLowerCase().includes(q)));
+      tbody.innerHTML = filtered.map(r =>
+        `<tr style="border-bottom:1px solid rgba(255,255,255,0.05);"><td style="padding:8px;color:#fff;font-weight:600;">${r[0]}</td><td style="padding:8px;color:#00d4b2;font-family:monospace;">${r[1]}</td><td style="padding:8px;color:#f59e0b;font-family:monospace;">${r[2]}</td></tr>`
+      ).join('');
+    }
+
+    function sortExtractedTable(col) {
+      if (sortCol === col) sortAsc = !sortAsc;
+      else { sortCol = col; sortAsc = true; }
+      extractedRows.sort((a, b) => {
+        const na = parseFloat(a[col].replace(/[^0-9.-]/g, ''));
+        const nb = parseFloat(b[col].replace(/[^0-9.-]/g, ''));
+        const cmp = (!isNaN(na) && !isNaN(nb)) ? na - nb : a[col].localeCompare(b[col]);
+        return sortAsc ? cmp : -cmp;
+      });
+      renderExtractedTable();
+    }
+
+    async function copyExtractedData(fmt) {
+      playBeep(639);
+      let payload = '';
+      if (fmt === 'json') {
+        payload = JSON.stringify(extractedRows.map(r => Object.fromEntries(extractedHeaders.map((h, i) => [h, r[i]]))), null, 2);
+      } else {
+        payload = [extractedHeaders.join('\t'), ...extractedRows.map(r => r.join('\t'))].join('\n');
+      }
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(payload);
+      }
+      alert(`✅ Copied extracted table as ${fmt.toUpperCase()}!`);
+    }
+    renderExtractedTable();
+
   </script>
 </body>
 </html>
