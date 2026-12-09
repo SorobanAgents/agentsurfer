@@ -1,4 +1,6 @@
 import assert from "node:assert";
+import fs from "node:fs";
+import { filterTableRows, sortTableRows, tableToJson, tableToTsv } from "../dist/engine/table-exporter.js";
 import { DomPerceptionEngine } from "../dist/engine/dom-perception.js";
 import { PaywallSurfer } from "../dist/engine/paywall-surfer.js";
 import { AgentSurferCore } from "../dist/engine/surfer-core.js";
@@ -55,6 +57,29 @@ const result = await surfer.surfUrl("https://stellar.expert/explorer/public");
 assert.strictEqual(result.status, "SUCCESS");
 assert.ok(result.savingsPct.includes("99.998%"));
 console.log(`   ✅ Task #${result.taskId} Complete: ${result.savingsPct} vs centralized Web2 API`);
+
+// Test 5: Interactive DOM Table Sorting, Search Filtering, and JSON/TSV Export
+console.log("\n▶️  [TEST 5/5] Verifying DOM Table Inspector & JSON/TSV Exporter...");
+const sampleTable = {
+  headers: ["Asset", "Price", "Spread"],
+  rows: [
+    ["XLM/USDC", "0.1225", "+0.09%"],
+    ["BTC/USDC", "94210.50", "+1.42%"],
+    ["SOL/USDC", "218.40", "+2.15%"],
+  ],
+};
+assert.strictEqual(filterTableRows(sampleTable, "xlm").length, 1);
+const sortedDesc = sortTableRows(sampleTable.rows, 1, false);
+assert.strictEqual(sortedDesc[0][0], "BTC/USDC");
+const jsonOut = JSON.parse(tableToJson(sampleTable));
+assert.strictEqual(jsonOut.length, 3);
+assert.strictEqual(jsonOut[0].Asset, "XLM/USDC");
+const tsvOut = tableToTsv(sampleTable);
+assert.ok(tsvOut.startsWith("Asset\tPrice\tSpread\n"));
+const uiHtml = fs.readFileSync(new URL("../docs/index.html", import.meta.url), "utf8");
+assert.ok(uiHtml.includes("copyExtractedData('json')"), "JSON copy button missing");
+assert.ok(uiHtml.includes("copyExtractedData('tsv')"), "TSV copy button missing");
+console.log("   ✅ DOM Table Inspector, sorting, filtering, and JSON/TSV export verified");
 
 console.log("\n================================================================================");
 console.log("🎉 ALL AGENTSURFER TESTS PASSED CLEANLY!");
